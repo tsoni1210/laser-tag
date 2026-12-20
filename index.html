@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Camera Laser Tag</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--fg:#eef2f7;--mut:#8b97a6;--card:#161d27;--acc:#ff6a00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--card);cursor:pointer}
+button.p{background:var(--acc);color:#111;font-weight:700}
+input{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid #2a3544;background:var(--card);color:var(--fg)}
+#lobby{height:100%;overflow:auto;padding:20px;max-width:480px;margin:auto}
+h1{margin:6px 0 4px}p.m{color:var(--mut);margin:4px 0 14px;font-size:14px}
+label{display:block;margin:14px 0 6px;font-size:13px;color:var(--mut)}
+.cols{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:46px;height:46px;border-radius:50%;border:3px solid transparent}
+.sw.on{border-color:#fff}
+#game{display:none;position:fixed;inset:0;background:#000}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 6px #000;pointer-events:none;transition:.1s}
+#cross:after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;background:#ff3b30;border-radius:50%}
+#flash{position:absolute;inset:0;background:#f00;opacity:0;pointer-events:none;transition:opacity .35s}
+.top{position:absolute;left:0;right:0;top:env(safe-area-inset-top,0px);padding:8px 10px;display:flex;gap:8px;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.hp{width:50%;background:#0008;border-radius:10px;padding:6px 8px;font-size:13px}
+.bar{height:10px;background:#333;border-radius:6px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:#2ecc71;width:100%;transition:width .2s}
+#list{background:#0008;border-radius:10px;padding:6px 8px;font-size:12px;max-width:48%;max-height:35vh;overflow:auto}
+#list div{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+#feed{position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 70px);font-size:12px;text-shadow:0 0 4px #000;pointer-events:none}
+.bot{position:absolute;left:0;right:0;bottom:env(safe-area-inset-bottom,0px);padding:12px;display:flex;justify-content:space-between;align-items:flex-end}
+#guns{display:flex;flex-direction:column;gap:8px}
+#guns button{background:#000a;padding:10px 14px}#guns button.on{background:var(--acc);color:#111;font-weight:700}
+#fire{width:110px;height:110px;border-radius:50%;background:#ff3b30;font-weight:800;font-size:18px;box-shadow:0 0 0 4px #fff4}
+#msg{position:absolute;inset:0;display:none;background:#000b;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px;font-size:22px}
+#hitm{position:absolute;left:50%;top:38%;transform:translateX(-50%);font-weight:800;font-size:22px;opacity:0;transition:opacity .3s;text-shadow:0 0 6px #000}
+</style>
+</head>
+<body>
+<div id="lobby">
+  <h1>🔫 Camera Laser Tag</h1>
+  <p class="m">Dost ek hi room me, phone ke camera se ek dusre ko "shoot" karo. Jiski health 0, wo out.</p>
+  <label>Tera naam</label><input id="name" maxlength="14" placeholder="Jaise Rahul">
+  <label>Room code (sab dost same code daalo)</label><input id="code" maxlength="12" value="ff1">
+  <label>Apna color chuno (isi color ki t-shirt, cap ya band pehno!)</label>
+  <div class="cols" id="sws"></div>
+  <p class="m" style="margin-top:14px">Dhyan: phone tere color ki cheez dekh ke hit maanta hai. Isliye har dost ka color alag ho aur saaf dikhe. Achhi roshni me khelo.</p>
+  <button class="p" id="go" style="width:100%;padding:16px;font-size:18px">Game shuru karo</button>
+  <p class="m" id="err" style="color:#ff6b6b"></p>
+</div>
+
+<div id="game">
+  <video id="v" playsinline muted autoplay></video>
+  <div id="cross"></div><div id="flash"></div><div id="hitm"></div>
+  <div class="top">
+    <div class="hp"><span id="me">-</span> <b id="hpn">100</b> HP<div class="bar"><i id="hpb"></i></div><div id="stat" style="margin-top:4px;color:#ccc"></div></div>
+    <div id="list"></div>
+  </div>
+  <div id="feed"></div>
+  <div class="bot">
+    <div id="guns"></div>
+    <button id="fire">FIRE</button>
+  </div>
+  <div id="msg"><div id="mt"></div><button class="p" id="mb">Phir se khelo</button></div>
+</div>
+
+<script>
+const COLS=[["Laal",0,"#e53935"],["Peela",55,"#fdd835"],["Hara",120,"#43a047"],["Cyan",180,"#00bcd4"],["Neela",225,"#1e63ff"],["Pink",300,"#e91e8c"]];
+const GUNS=[{n:"Pistol",d:20,cd:350,b:.22},{n:"Shotgun",d:40,cd:1100,b:.45},{n:"Sniper",d:75,cd:1800,b:.08}];
+const $=id=>document.getElementById(id);
+let col=0,gun=0,hp=100,kills=0,alive=true,last=0,name="",roster={},myId=null,isHost=false,peer=null,hostConn=null,conns=[];
+COLS.forEach((c,i)=>{const b=document.createElement("button");b.className="sw"+(i?"":" on");b.style.background=c[2];b.setAttribute("aria-label",c[0]);b.onclick=()=>{col=i;[...$("sws").children].forEach((x,j)=>x.classList.toggle("on",j==i))};$("sws").appendChild(b)});
+GUNS.forEach((g,i)=>{const b=document.createElement("button");b.textContent=g.n+" · "+g.d;b.className=i?"":"on";b.onclick=()=>{gun=i;[...$("guns").children].forEach((x,j)=>x.classList.toggle("on",j==i));setCross()};$("guns").appendChild(b)});
+function setCross(){const s=Math.round(innerHeight*GUNS[gun].b);$("cross").style.width=$("cross").style.height=s+"px"}
+function beep(f,d){try{const a=beep.a||(beep.a=new (window.AudioContext||window.webkitAudioContext)());const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;o.type="square";g.gain.value=.08;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d)}catch(e){}}
+function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function toast(t,c){const h=$("hitm");h.textContent=t;h.style.color=c||"#fff";h.style.opacity=1;setTimeout(()=>h.style.opacity=0,700)}
+function feed(t){const d=document.createElement("div");d.textContent=t;$("feed").appendChild(d);setTimeout(()=>d.remove(),5000)}
+/* ---- network: first player becomes host, others connect to host, host relays ---- */
+function bc(m,except){conns.forEach(c=>{if(c!==except&&c.open)c.send(m)})}
+function send(m){m.from=myId;if(isHost){recv(m);bc(m)}else if(hostConn&&hostConn.open)hostConn.send(m)}
+function pub(){send({t:"state",s:{name,color:col,hp,kills,alive}})}
+function recv(m){
+  if(m.t==="state"){roster[m.from]=m.s;render()}
+  else if(m.t==="roster"){Object.assign(roster,m.r);render()}
+  else if(m.t==="left"){delete roster[m.id];render()}
+  else if(m.t==="hit")onHit(m);
+  else if(m.t==="dead"){feed("💀 "+String(m.killerName||"?").slice(0,14)+" ne "+String(m.victim||"?").slice(0,14)+" ko maara");if(m.killer===myId&&m.from!==myId){kills++;ui();pub()}}
+}
+function startNet(code,ok,fail){
+  const HID="ffgame-"+code;
+  const asClient=()=>{
+    peer=new Peer();
+    peer.on("error",e=>fail("Connect nahi hua ("+e.type+"). Host ka phone band ya alag network pe ho sakta hai."));
+    peer.on("open",id=>{myId=id;hostConn=peer.connect(HID,{reliable:true});
+      hostConn.on("open",ok);hostConn.on("data",recv);
+      hostConn.on("close",()=>{show("Host ka phone chhod gaya. Sab ek baar page reload karo.","OK")})});
+  };
+  peer=new Peer(HID);
+  peer.on("error",e=>{if(e.type==="unavailable-id"){peer.destroy();asClient()}else fail("Network error ("+e.type+")")});
+  peer.on("open",id=>{isHost=true;myId=id;
+    peer.on("connection",c=>{
+      c.on("open",()=>{conns.push(c);c.send({t:"roster",r:roster})});
+      c.on("data",d=>{d.from=c.peer;recv(d);bc(d,c)});
+      c.on("close",()=>{conns=conns.filter(x=>x!==c);delete roster[c.peer];bc({t:"left",id:c.peer});render()});
+    });ok()});
+}
+function ui(){$("hpn").textContent=Math.max(0,hp);const b=$("hpb");b.style.width=Math.max(0,hp)+"%";b.style.background=hp>50?"#2ecc71":hp>25?"#f1c40f":"#e74c3c";$("me").textContent=name+" ("+COLS[col][0]+")";$("stat").textContent="Kills: "+kills+(isHost?" · host":"")}
+function hsv(r,g,b){r/=255;g/=255;b/=255;const m=Math.max(r,g,b),n=Math.min(r,g,b),d=m-n;let h=0;if(d){h=m==r?((g-b)/d)%6:m==g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360}return[h,m?d/m:0,m]}
+function shoot(){
+  if(!alive)return;
+  const now=Date.now(),G=GUNS[gun];if(now-last<G.cd)return;last=now;beep(520,.08);vib(20);
+  const v=$("v");if(!v.videoWidth)return;
+  const W=160,H=Math.round(160*v.videoHeight/v.videoWidth),c=document.createElement("canvas");c.width=W;c.height=H;
+  const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,W,H);
+  const sc=Math.max(innerWidth/v.videoWidth,innerHeight/v.videoHeight),bs=Math.max(6,Math.round(innerHeight*G.b/sc*W/v.videoWidth));
+  const bx=Math.max(0,Math.round((W-bs)/2)),by=Math.max(0,Math.round((H-bs)/2)),bw=Math.min(bs,W-bx),bh=Math.min(bs,H-by);
+  const px=x.getImageData(bx,by,bw,bh).data,tot=bw*bh;
+  let best=null,bf=0;
+  Object.entries(roster).forEach(([id,p])=>{
+    if(id===myId||p.alive===false||typeof p.color!=="number")return;
+    const th=COLS[p.color][1];let n=0;
+    for(let i=0;i<px.length;i+=4){const[h,s,vv]=hsv(px[i],px[i+1],px[i+2]);let dh=Math.abs(h-th);dh=Math.min(dh,360-dh);if(dh<22&&s>.45&&vv>.3)n++}
+    const f=n/tot;if(f>bf){bf=f;best={id,p}}
+  });
+  if(best&&bf>.06){send({t:"hit",to:best.id,dmg:G.d,fromName:name});toast("HIT "+(best.p.name||"")+" -"+G.d,"#ffd60a");beep(900,.12);vib([30,30,30])}
+  else toast("Miss","#ccc");
+}
+function onHit(m){
+  if(m.to!==myId||m.from===myId||!alive)return;
+  hp-=Math.min(80,Math.max(1,+m.dmg||10));
+  $("flash").style.opacity=.7;setTimeout(()=>$("flash").style.opacity=0,120);vib(200);beep(180,.25);
+  if(hp<=0){hp=0;alive=false;send({t:"dead",killer:m.from,victim:name,killerName:m.fromName});show("Tu out ho gaya! 💀","Naya round")}
+  ui();pub();
+}
+function show(t,b){$("mt").textContent=t;$("mb").textContent=b;$("msg").style.display="flex"}
+function respawn(){hp=100;alive=true;$("msg").style.display="none";ui();pub()}
+$("mb").onclick=respawn;
+function render(){
+  const L=$("list");L.textContent="";
+  const ps=Object.entries(roster).filter(([id,p])=>typeof p.color==="number");
+  ps.forEach(([id,p])=>{const d=document.createElement("div"),c=document.createElement("span"),t=document.createElement("span");c.className="dot";c.style.background=COLS[p.color][2];t.textContent=(id===myId?"Tu":p.name||"?")+" "+(p.alive===false?"💀":p.hp+"HP")+" ·"+(p.kills||0)+"K";d.append(c,t);L.appendChild(d)});
+  const al=ps.filter(([id,p])=>p.alive!==false);
+  if(ps.length>=2&&al.length===1&&$("msg").style.display!=="flex"){const[wid,w]=al[0];show("🏆 "+(wid===myId?"Tu jeet gaya!":(w.name||"?")+" jeeta!"),"Naya round")}
+}
+$("go").onclick=async()=>{
+  name=$("name").value.trim().slice(0,14)||"Player";$("err").textContent="";
+  const code=($("code").value.toLowerCase().replace(/[^a-z0-9]/g,"")||"ff1");
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    $("v").srcObject=st;
+  }catch(e){$("err").textContent="Camera allow nahi hua. Browser settings me camera permission do. (Error: "+(e&&e.name||"unknown")+")";return}
+  $("go").disabled=true;$("err").textContent="Connect ho raha hai...";
+  startNet(code,()=>{$("lobby").style.display="none";$("game").style.display="block";setCross();ui();pub();setInterval(pub,4000)},
+    msg=>{$("err").textContent=msg;$("go").disabled=false});
+};
+$("fire").addEventListener("pointerdown",e=>{e.preventDefault();shoot()});
+addEventListener("resize",setCross);
+</script>
+</body>
+</html>
